@@ -48,8 +48,8 @@ function renderBody(blocks, imageUrl) {
       case 'code': return `<pre>${M.escape(b.text)}</pre>`;
       case 'divider': return '<hr>';
       case 'table': {
-        const row = (cells, tag) => '<tr>' + cells.map((cell, c) => `<${tag} style="text-align:${['left','center','right'].includes(b.aligns?.[c]) ? b.aligns[c] : 'left'}">${M.inline(cell)}</${tag}>`).join('') + '</tr>';
-        return `<table><thead>${row(b.rows[0], 'th')}</thead><tbody>${b.rows.slice(1).map(r => row(r, 'td')).join('')}</tbody></table>`;
+        const row = (cells, tag, r) => '<tr>' + cells.map((cell, c) => `<${tag} style="text-align:${M.cellAlign(b, r, c)}">${M.inline(cell)}</${tag}>`).join('') + '</tr>';
+        return `<table><thead>${row(b.rows[0], 'th', 0)}</thead><tbody>${b.rows.slice(1).map((r, i) => row(r, 'td', i + 1)).join('')}</tbody></table>`;
       }
       case 'image': {
         const src = imageUrl ? imageUrl(b.src) : null;

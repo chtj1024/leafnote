@@ -316,3 +316,36 @@ test('the native pre-parse theme works before the root exists and handles unavai
   }
   assert.doesNotThrow(()=>vm.runInNewContext(early,{localStorage:{getItem(){throw Error('unavailable')}},document:{documentElement:{dataset:{}}}}));
 });
+
+test('table cell range selection aligns only the selected cells and collapses full columns to Markdown alignment',()=>{
+  const e=editor();
+  e.run(String.raw`sourceMode=false;blocks=fromMarkdown('| A | B | C |\n| --- | --- | --- |\n| 1 | 2 | 3 |\n| 4 | 5 | 6 |');syncBlocks=()=>{};`);
+  e.run("tableSelection={id:blocks[0].id,startRow:1,startCol:2,endRow:0,endCol:1};alignTableSelection(blocks[0],'center');");
+  assert.equal(e.run('M.cellAlign(blocks[0],0,0)'),'left');
+  assert.equal(e.run('M.cellAlign(blocks[0],0,1)'),'center');
+  assert.equal(e.run('M.cellAlign(blocks[0],1,2)'),'center');
+  assert.equal(e.run('M.cellAlign(blocks[0],2,1)'),'left');
+  assert.equal(e.run('blocks[0].aligns[1]'),null);
+  assert.ok(e.run('Boolean(blocks[0].cellAligns)'));
+  // Aligning the remaining cell in column 1 promotes the whole column to GFM alignment without div tags.
+  e.run("tableSelection={id:blocks[0].id,startRow:2,startCol:1,endRow:2,endCol:1};alignTableSelection(blocks[0],'center');");
+  assert.equal(e.run('blocks[0].aligns[1]'),'center');
+  assert.equal(e.run('blocks[0].cellAligns[0][1]'),null);
+  assert.equal(e.run('blocks[0].cellAligns[2][1]'),null);
+  // Copying the rectangular selection exports only the selected cells as TSV.
+  e.run("tableSelection={id:blocks[0].id,startRow:1,startCol:2,endRow:0,endCol:1};window.copied='';copySelection({type:'copy',preventDefault(){},clipboardData:{setData(k,v){if(k==='text/plain')window.copied=v;}}});");
+  assert.equal(e.run('window.copied'),'B\tC\n2\t3');
+  // Adding and removing rows keeps cellAligns aligned with rows.
+  e.run("selectedTableCell={id:blocks[0].id,row:0,col:2};focusTableCell=()=>{};tableAction(blocks[0],'add-row');");
+  assert.equal(e.run('blocks[0].rows.length'),4);
+  assert.equal(e.run('blocks[0].cellAligns.length'),4);
+  assert.equal(e.run('M.cellAlign(blocks[0],2,2)'),'center');
+});
+
+test('Ctrl+V over a multi-block selection deletes the selection before the paste lands',()=>{
+  const e=editor();
+  e.run("globalThis.calls=[];removeSelection=()=>calls.push('remove');leaveSelectAll=p=>calls.push('leave:'+p);");
+  e.run("selectAllKeydown({key:'v',ctrlKey:true,metaKey:false,preventDefault(){}});");
+  // The paste must replace the selected text, not be appended after it.
+  assert.equal(e.run('JSON.stringify(calls)'),JSON.stringify(['remove']));
+});

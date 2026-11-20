@@ -50,6 +50,17 @@
     }
     cells.push(clean(cell)); return cells;
   }
+  const VALID_ALIGN = new Set(['left','center','right']);
+  function cellAlign(table, r, c) {
+    const cell = table?.cellAligns?.[r]?.[c];
+    if (VALID_ALIGN.has(cell)) return cell;
+    const col = table?.aligns?.[c];
+    return VALID_ALIGN.has(col) ? col : 'left';
+  }
+  function unwrapAlignedCell(cell) {
+    const m = String(cell).match(/^<div\s+align=(['"])(left|center|right)\1\s*>((?:(?!<\/div>)[\s\S])*)<\/div>$/i);
+    return m ? { text: m[3], align: m[2].toLowerCase() } : { text: cell, align: null };
+  }
   function tableStart(lines, i) {
     if (i + 1 >= lines.length || !lines[i].includes('|')) return false;
     const head = tableRow(lines[i]), separators = tableRow(lines[i + 1]);
@@ -80,12 +91,27 @@
       if (tableStart(lines, i)) {
         const head = tableRow(line), separators = tableRow(lines[i + 1]);
         const aligns = separators.map(s => s.startsWith(':') && s.endsWith(':') ? 'center' : s.endsWith(':') ? 'right' : s.startsWith(':') ? 'left' : null);
-        const rows = [head]; i += 2;
+        const rawRows = [head]; i += 2;
         while (i < lines.length && lines[i].trim() && lines[i].includes('|')) {
           const row = tableRow(lines[i++]);
-          rows.push(Array.from({length:head.length}, (_, c) => row[c] || ''));
+          rawRows.push(Array.from({length:head.length}, (_, c) => row[c] || ''));
         }
-        blocks.push({type:'table', text:'', rows, aligns}); continue;
+        let hasCellAlign = false;
+        const cellAligns = [], rows = rawRows.map(raw => {
+          const alignRow = [];
+          const textRow = raw.map((cell, c) => {
+            const parsed = unwrapAlignedCell(cell), col = aligns[c] || 'left';
+            const override = parsed.align && parsed.align !== col ? parsed.align : null;
+            if (override) hasCellAlign = true;
+            alignRow.push(override);
+            return parsed.text;
+          });
+          cellAligns.push(alignRow);
+          return textRow;
+        });
+        const table = {type:'table', text:'', rows, aligns};
+        if (hasCellAlign) table.cellAligns = cellAligns;
+        blocks.push(table); continue;
       }
       if ((m = line.match(/^\s*(`{3,}|~{3,})(.*)$/))) {
         const marker = m[1], language = m[2].trim();
@@ -120,9 +146,14 @@
       const indent = '  '.repeat(b.indent || 0);
       if (b.type === 'table') {
         const count = Math.max(1, ...b.rows.map(r => r.length));
-        const row = cells => '| ' + Array.from({length:count}, (_, c) => String(cells[c] || '').replace(/\\/g,'\\\\').replace(/\|/g,'\\|').replace(/\n/g,'<br>')).join(' | ') + ' |';
+        const row = (cells, r) => '| ' + Array.from({length:count}, (_, c) => {
+          const body = String(cells[c] || '').replace(/\\/g,'\\\\').replace(/\|/g,'\\|').replace(/\n/g,'<br>');
+          const col = VALID_ALIGN.has(b.aligns?.[c]) ? b.aligns[c] : 'left';
+          const cell = VALID_ALIGN.has(b.cellAligns?.[r]?.[c]) ? b.cellAligns[r][c] : null;
+          return cell && cell !== col ? `<div align="${cell}">${body}</div>` : body;
+        }).join(' | ') + ' |';
         const separator = Array.from({length:count}, (_, c) => ({left:':---',right:'---:',center:':---:'}[b.aligns?.[c]] || '---'));
-        return [row(b.rows[0] || []), '| ' + separator.join(' | ') + ' |', ...b.rows.slice(1).map(row)].join('\n');
+        return [row(b.rows[0] || [], 0), '| ' + separator.join(' | ') + ' |', ...b.rows.slice(1).map((cells, idx) => row(cells, idx + 1))].join('\n');
       }
       if (/^h[123]$/.test(b.type)) return '#'.repeat(Number(b.type[1])) + ' ' + b.text;
       // Continuation lines are indented past the marker so they stay in the item.
@@ -141,5 +172,5 @@
       return b.text;
     }).join('\n\n') + '\n';
   }
-  return { parse, stringify, inline, escape, normalizeColor, imageLine };
+  return { parse, stringify, inline, escape, normalizeColor, imageLine, cellAlign };
 });

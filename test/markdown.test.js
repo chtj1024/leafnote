@@ -88,3 +88,24 @@ test('highlight HTML cannot introduce event handlers, extra styles, or URLs',()=
     assert.ok(!/<(?:mark|span)[^>]*(?:onmouseover|onclick|url\(|position:)/i.test(html),html);
   }
 });
+
+test('per-cell table alignments round-trip cleanly and reject unsafe HTML attributes',()=>{
+  const table={
+    type:'table',text:'',aligns:[null,'center',null],
+    rows:[['제목','가운데 열','오른쪽 셀'],['a | b','왼쪽 셀','첫 줄\n둘째 줄'],['','**굵게**','']],
+    cellAligns:[[null,null,'right'],['center','left',null],[null,null,'center']]
+  };
+  const saved=M.stringify([table]);
+  assert.ok(saved.includes('<div align="right">오른쪽 셀</div>'),saved);
+  assert.ok(saved.includes('<div align="center">a \\| b</div>'),saved);
+  assert.ok(saved.includes('<div align="left">왼쪽 셀</div>'),saved);
+  assert.ok(!saved.includes('<div align="center">**굵게**</div>'),saved);
+  assert.deepEqual(M.parse(saved),[table]);
+  assert.equal(M.cellAlign(table,0,2),'right');
+  assert.equal(M.cellAlign(table,1,1),'left');
+  assert.equal(M.cellAlign(table,2,1),'center');
+  assert.equal(M.cellAlign(table,0,0),'left');
+  const unsafe=M.parse('| <div align="center" onclick="alert(1)">x</div> |\n| --- |\n| y |');
+  assert.equal(unsafe[0].cellAligns,undefined);
+  assert.ok(!M.inline(unsafe[0].rows[0][0]).includes('<div'));
+});

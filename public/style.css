@@ -37,3 +37,10 @@ main{flex:1;min-width:0;display:flex;flex-direction:column}
 .table-cell{line-height:1.45;padding:calc(3px + .125em) 8px}
 
 .menu-caption{display:flex;align-items:center;justify-content:space-between;gap:10px}#menuQuery{min-width:0;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:pre;padding:2px 8px;border-radius:5px;background:var(--soft-green);color:var(--green);font-size:11px;font-weight:600}
+.block.table.selecting-cells,.block.table.selecting-cells .table-cell{user-select:none;-webkit-user-select:none}
+.table-container th.cell-selected,.table-container td.cell-selected{background:var(--soft-green);box-shadow:inset 0 0 0 1px var(--green)}
+.block.table.has-cell-selection .table-tools{visibility:visible;opacity:1;pointer-events:auto}
+.table-tools button[data-table-action^="align-"]{display:inline-flex;align-items:center;justify-content:center;padding:4px 5px}
+.table-tools svg{width:13px;height:13px}
+.table-tools button.active,.table-selection-toolbar button.active{background:var(--soft-green);color:var(--green)}
+.table-selection-toolbar svg{width:14px;height:14px}
