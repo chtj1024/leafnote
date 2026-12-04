@@ -464,11 +464,30 @@ function alignTableSelection(b, align) {
   updateTableAlignButtons(b);
   changed();
 }
+// Backspace/Delete on a cell range: whole rows or whole columns are removed,
+// the whole table removes the table, and any other range only clears its text.
 function clearSelectedTableCells() {
   const range = tableSelectionRange(); if (!range) return;
+  const {b, r1, r2, c1, c2} = range;
+  const fullRows = c1 === 0 && c2 === b.rows[0].length - 1, fullCols = r1 === 0 && r2 === b.rows.length - 1;
+  if (fullRows && fullCols) { tableAction(b, 'remove-table'); return; }
   syncBlocks(); recordHistory();
-  for (let r = range.r1; r <= range.r2; r++) for (let c = range.c1; c <= range.c2; c++) range.b.rows[r][c] = '';
-  renderBlocks(); focusTableCell(range.b.id, range.r1, range.c1); changed();
+  let row = r1, col = c1;
+  if (fullRows) {
+    const count = r2 - r1 + 1;
+    b.rows.splice(r1, count);
+    if (b.cellAligns) { b.cellAligns.splice(r1, count); cleanCellAligns(b); }
+    row = Math.min(r1, b.rows.length - 1); col = 0;
+  } else if (fullCols) {
+    const count = c2 - c1 + 1;
+    b.rows.forEach(cells => cells.splice(c1, count));
+    if (b.aligns) b.aligns.splice(c1, count);
+    if (b.cellAligns) { b.cellAligns.forEach(cells => cells.splice(c1, count)); cleanCellAligns(b); }
+    row = 0; col = Math.min(c1, b.rows[0].length - 1);
+  } else {
+    for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) b.rows[r][c] = '';
+  }
+  renderBlocks(); focusTableCell(b.id, row, col); changed();
 }
 function nearestTableCell(blockEl, x, y) {
   const rows = Array.from(blockEl.querySelectorAll('tr'));

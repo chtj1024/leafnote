@@ -347,6 +347,39 @@ test('table cell range selection aligns only the selected cells and collapses fu
   assert.equal(e.run('M.cellAlign(blocks[0],2,2)'),'center');
 });
 
+function rangeDeleteEditor(){
+  const e=editor();
+  e.run(String.raw`sourceMode=false;blocks=fromMarkdown('| A | B | C |\n| --- | :---: | ---: |\n| 1 | 2 | 3 |\n| 4 | 5 | 6 |\n| 7 | 8 | 9 |');syncBlocks=()=>{};renderBlocks=()=>{};toast=()=>{};closePopups=()=>{};globalThis.focused=null;focusTableCell=(id,r,c)=>{focused=[r,c];};`);
+  return e;
+}
+test('Backspace on whole dragged rows removes exactly those rows and keeps cell alignment in step',()=>{
+  const e=rangeDeleteEditor();
+  e.run("normalizeTableAligns(blocks[0],[[3,0]],'right');tableSelection={id:blocks[0].id,startRow:2,startCol:2,endRow:1,endCol:0};clearSelectedTableCells();");
+  assert.equal(e.run('JSON.stringify(blocks[0].rows)'),JSON.stringify([['A','B','C'],['7','8','9']]));
+  assert.equal(e.run('M.cellAlign(blocks[0],1,0)'),'right');
+  assert.equal(e.run('blocks[0].cellAligns.length'),2);
+  assert.equal(e.run('JSON.stringify(focused)'),'[1,0]');assert.equal(e.run('dirty'),true);
+  e.run('undo(false)');assert.equal(e.run('blocks[0].rows.length'),4);
+});
+test('Delete on whole dragged columns removes exactly those columns with their alignment',()=>{
+  const e=rangeDeleteEditor();
+  e.run("tableSelection={id:blocks[0].id,startRow:3,startCol:1,endRow:0,endCol:0};clearSelectedTableCells();");
+  assert.equal(e.run('JSON.stringify(blocks[0].rows)'),JSON.stringify([['C'],['3'],['6'],['9']]));
+  assert.equal(e.run('JSON.stringify(blocks[0].aligns)'),JSON.stringify(['right']));
+  assert.equal(e.run('JSON.stringify(focused)'),'[0,0]');
+});
+test('deleting a range covering the whole table removes the table',()=>{
+  const e=rangeDeleteEditor();
+  e.run("tableSelection={id:blocks[0].id,startRow:0,startCol:0,endRow:3,endCol:2};clearSelectedTableCells();");
+  assert.equal(e.run('blocks.some(b=>b.type==="table")'),false);assert.equal(e.run('blocks.length'),1);
+});
+test('deleting a partial range only clears the selected cells',()=>{
+  const e=rangeDeleteEditor();
+  e.run("tableSelection={id:blocks[0].id,startRow:1,startCol:0,endRow:2,endCol:1};clearSelectedTableCells();");
+  assert.equal(e.run('JSON.stringify(blocks[0].rows)'),JSON.stringify([['A','B','C'],['','','3'],['','','6'],['7','8','9']]));
+  assert.equal(e.run('JSON.stringify(focused)'),'[1,0]');
+});
+
 test('Ctrl+V over a multi-block selection deletes the selection before the paste lands',()=>{
   const e=editor();
   e.run("globalThis.calls=[];removeSelection=()=>calls.push('remove');leaveSelectAll=p=>calls.push('leave:'+p);");
