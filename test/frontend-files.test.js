@@ -148,6 +148,8 @@ function tableNavigation() {
     window.cell={dataset:{row:'1',col:'1'},contains:node=>node===window.anchor};
     window.atStart=false;window.atEnd=false;window.prevented=0;
     selectionAtStart=()=>window.atStart;selectionAtEnd=()=>window.atEnd;
+    window.firstLine=false;window.lastLine=false;
+    caretOnFirstLine=()=>window.atStart||window.firstLine;caretOnLastLine=()=>window.atEnd||window.lastLine;
     syncBlocks=()=>{};focusTableCell=(id,row,col,end)=>recordMove('cell',row,col,!!end);
     focusBlock=(id,end)=>recordMove('block',id,!!end);`);
   return {...e,moves,press(key,options={}){
@@ -156,9 +158,12 @@ function tableNavigation() {
   }};
 }
 
-test('vertical arrows move between rows in the same column even within cell text',()=>{
+test('vertical arrows move through lines inside a cell before crossing to the next row',()=>{
   const e=tableNavigation(),before=e.run('JSON.stringify(blocks)');
   e.press('ArrowUp');e.press('ArrowDown');
+  assert.deepEqual(e.moves,[]);assert.equal(e.run('window.prevented'),0);
+  e.run('window.firstLine=true');e.press('ArrowUp');
+  e.run('window.firstLine=false;window.lastLine=true');e.press('ArrowDown');
   assert.deepEqual(e.moves,[['cell',0,1,true],['cell',2,1,false]]);
   assert.equal(e.run('window.prevented'),2);assert.equal(e.run('JSON.stringify(blocks)'),before);
   assert.equal(e.run('dirty'),false);assert.equal(e.run('generation'),0);

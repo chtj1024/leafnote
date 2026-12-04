@@ -338,6 +338,11 @@ function focusTableCell(id, row, col, end = false) {
   const el = blockElement(id)?.querySelector(`.table-cell[data-row="${row}"][data-col="${col}"]`);
   if (!el) return;
   el.focus(); const range = document.createRange(); range.selectNodeContents(el); range.collapse(!end);
+  // Anchor the caret inside a text node so line detection (caretOnEdgeLine) can measure it.
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let text = null, node;
+  while ((node = walker.nextNode())) { if (!text || end) text = node; if (!end) break; }
+  if (text) { range.setStart(text, end ? text.length : 0); range.collapse(true); }
   const selection = getSelection(); selection.removeAllRanges(); selection.addRange(range);
   selectedTableCell = {id,row,col};
 }
@@ -516,6 +521,9 @@ function tableKeydown(e,b,cell) {
     // Horizontal arrows keep editing text until the caret reaches a cell edge.
     if (e.key === 'ArrowLeft' && !selectionAtStart(cell)) return;
     if (e.key === 'ArrowRight' && !selectionAtEnd(cell)) return;
+    // Vertical arrows move between lines inside a multi-line cell first.
+    if (e.key === 'ArrowUp' && !caretOnFirstLine(cell)) return;
+    if (e.key === 'ArrowDown' && !caretOnLastLine(cell)) return;
     e.preventDefault(); syncBlocks();
     const nextRow = row + direction[0], nextCol = col + direction[1];
     if (nextRow < 0) {
@@ -562,6 +570,37 @@ function selectionAtEnd(el) {
   const range = document.createRange(); range.selectNodeContents(el); range.setStart(selection.anchorNode, selection.anchorOffset);
   return range.toString().length === 0;
 }
+// Caret rect for line detection; collapsed ranges can lack rects (e.g. next to <br>).
+function caretLineRect(sel) {
+  const rect = [...sel.getRangeAt(0).getClientRects()].find(r => r.height);
+  if (rect) return rect;
+  const node = sel.anchorNode, offset = sel.anchorOffset, r = document.createRange();
+  if (node.nodeType === 3 && node.length) {
+    if (offset < node.length) { r.setStart(node, offset); r.setEnd(node, offset + 1); }
+    else { r.setStart(node, offset - 1); r.setEnd(node, offset); }
+    return r.getClientRects()[0] || null;
+  }
+  const child = node.childNodes?.[offset] || node.childNodes?.[offset - 1];
+  if (child?.nodeType === 3 && child.length) {
+    r.selectNodeContents(child); const rs = r.getClientRects();
+    return (child === node.childNodes[offset] ? rs[0] : rs[rs.length - 1]) || null;
+  }
+  return child?.getBoundingClientRect ? child.getBoundingClientRect() : null;
+}
+// True when the caret sits on the first/last visual line of el (wrapped lines and <br> included).
+function caretOnEdgeLine(el, edge) {
+  if (edge === 'first' ? selectionAtStart(el) : selectionAtEnd(el)) return true;
+  const caret = caretLineRect(getSelection());
+  const all = document.createRange(); all.selectNodeContents(el);
+  const rects = [...all.getClientRects()].filter(r => r.height);
+  if (!caret || !rects.length) return true; // cannot measure: keep moving between cells
+  const half = (caret.height || parseFloat(getComputedStyle(el).lineHeight) || 16) / 2;
+  return edge === 'first'
+    ? caret.top - Math.min(...rects.map(r => r.top)) < half
+    : Math.max(...rects.map(r => r.bottom)) - caret.bottom < half;
+}
+function caretOnFirstLine(el) { return caretOnEdgeLine(el, 'first'); }
+function caretOnLastLine(el) { return caretOnEdgeLine(el, 'last'); }
 function splitBlock(b, el) {
   syncBlocks(); const idx = blocks.indexOf(b), s = getSelection();
   if (!s.rangeCount || !el.contains(s.anchorNode) || !el.contains(s.focusNode)) return;
